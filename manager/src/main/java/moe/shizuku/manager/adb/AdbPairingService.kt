@@ -90,7 +90,14 @@ class AdbPairingService : Service() {
                 if (port != -1) {
                     onInput(code.toString(), port)
                 } else {
-                    onStart()
+                    // Manual input: "PORT CODE"
+                    val parts = code.toString().trim().split(Regex("\\s+"))
+                    val manualPort = parts.getOrNull(0)?.toIntOrNull()
+                    if (parts.size == 2 && manualPort != null && manualPort in 1..65535) {
+                        onInput(parts[1], manualPort)
+                    } else {
+                        searchingNotification
+                    }
                 }
             }
             stopAction -> {
@@ -298,12 +305,34 @@ class AdbPairingService : Service() {
         return action
     }
 
+    private fun manualNotificationAction(): Notification.Action {
+        val remoteInput = RemoteInput.Builder(remoteInputResultKey)
+            .setLabel("PORT KODE, contoh: 42719 962997")
+            .build()
+
+        // Separate request code so the discovered-port intent does not overwrite this one
+        val pendingIntent = PendingIntent.getForegroundService(
+            this,
+            4,
+            replyIntent(this, -1),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            else
+                PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        return Notification.Action.Builder(null, "Input manual", pendingIntent)
+            .addRemoteInput(remoteInput)
+            .build()
+    }
+
     private val searchingNotification by unsafeLazy {
         Notification.Builder(this, notificationChannel)
             .setColor(getColor(R.color.notification))
             .setSmallIcon(R.drawable.ic_system_icon)
             .setContentTitle(getString(R.string.notification_adb_pairing_searching_for_service_title))
             .addAction(stopNotificationAction)
+            .addAction(manualNotificationAction())
             .build()
     }
 

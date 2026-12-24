@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.widget.EditText
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
@@ -43,9 +45,7 @@ class AdbDialogFragment : DialogFragment() {
             setNegativeButton(android.R.string.cancel, null)
             setPositiveButton(R.string.development_settings, null)
 
-            if (port != -1) {
-                setNeutralButton("$port", null)
-            }
+            setNeutralButton(if (port != -1) "$port" else "Port manual", null)
         }
         val dialog = builder.create()
         dialog.setCanceledOnTouchOutside(false)
@@ -79,13 +79,36 @@ class AdbDialogFragment : DialogFragment() {
         }
 
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
-            startAndDismiss(EnvironmentUtils.getAdbTcpPort())
+            val tcpPort = EnvironmentUtils.getAdbTcpPort()
+            if (tcpPort != -1) {
+                startAndDismiss(tcpPort)
+            } else {
+                askPort()
+            }
         }
 
         port.observe(this) {
             if (it > 65535 || it < 1) return@observe
             startAndDismiss(it)
         }
+    }
+
+    private fun askPort() {
+        val input = EditText(requireContext()).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "Port di halaman Proses debug nirkabel"
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Port manual")
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val manualPort = input.text.toString().toIntOrNull()
+                if (isAdded && manualPort != null && manualPort in 1..65535) {
+                    startAndDismiss(manualPort)
+                }
+            }
+            .show()
     }
 
     private fun startAndDismiss(port: Int) {
